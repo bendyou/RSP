@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest import TestCase as UnitTestCase
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.test import TestCase
 from rest_framework.test import APITestCase
@@ -267,3 +268,38 @@ class AuthHTTPTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {admin_token}")
         response = self.client.get(f"/api/v1/servers/{server_id}/metrics/")
         self.assertEqual(response.status_code, 200)
+
+
+class EndToEndTests(APITestCase):
+    def test_user_server_lifecycle(self):
+        email = f"student-{uuid4().hex}@example.test"
+        registered = self.client.post("/api/v1/auth/register", {
+            "email": email,
+            "password": "StrongPass123",
+        }, format="json")
+        self.assertEqual(registered.status_code, 201)
+
+        login = self.client.post("/api/v1/auth/login", {
+            "email": email,
+            "password": "StrongPass123",
+        }, format="json")
+        self.assertEqual(login.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['accessToken']}")
+
+        server_data = {
+            "name": "E2E server",
+            "host": "server.example.test",
+            "username": "student",
+            "auth_type": "password",
+            "password": "ssh-secret",
+        }
+        created = self.client.post("/api/v1/servers/", server_data, format="json")
+        self.assertEqual(created.status_code, 201)
+        server_id = created.data["id"]
+        self.assertEqual(self.client.get("/api/v1/servers/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/v1/servers/{server_id}/").status_code, 200)
+
+        duplicate = self.client.post("/api/v1/servers/", server_data, format="json")
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertEqual(self.client.delete(f"/api/v1/servers/{server_id}/").status_code, 204)
+        self.assertEqual(self.client.get(f"/api/v1/servers/{server_id}/").status_code, 404)
