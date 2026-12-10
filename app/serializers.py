@@ -64,3 +64,23 @@ class ServerListQuerySerializer(StrictSerializer):
 
 class ServerIDSerializer(StrictSerializer):
     id = serializers.IntegerField(min_value=1)
+
+
+class RegisterRequest(StrictSerializer):
+    email = serializers.EmailField(max_length=254)
+    password = serializers.CharField(min_length=8, max_length=128, trim_whitespace=False, write_only=True)
+
+
+class LoginRequest(StrictSerializer):
+    email = serializers.EmailField(max_length=254)
+    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+
+
+class UserResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    email = serializers.EmailField(read_only=True)
+    role = serializers.SerializerMethodField()
+    createdAt = serializers.DateTimeField(source="date_joined", read_only=True)
+
+    def get_role(self, user):
+        return "admin" if user.is_staff else "user"

@@ -39,7 +39,7 @@ class DjangoUserRepository:
         return _find(User.objects.filter(pk=user_id))
 
     def get_by_email(self, email):
-        return _find(User.objects.filter(email=email))
+        return _find(User.objects.filter(email__iexact=email))
 
     def list(self, limit=100, offset=0):
         return list(User.objects.order_by("id")[offset:offset + limit])
@@ -77,7 +77,8 @@ class DjangoServerRepository:
         return _find(query)
 
     def list(self, owner_id, limit=100, offset=0):
-        return list(Server.objects.filter(created_by_id=owner_id).order_by("-created_at", "id")[offset:offset + limit])
+        query = Server.objects.all() if owner_id is None else Server.objects.filter(created_by_id=owner_id)
+        return list(query.order_by("-created_at", "id")[offset:offset + limit])
 
     def update(self, server_id, owner_id, **values):
         server = self.get_by_id(server_id, owner_id)

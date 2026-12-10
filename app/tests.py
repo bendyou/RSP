@@ -5,9 +5,11 @@ from unittest.mock import patch
 from django.test import TestCase
 from rest_framework.test import APITestCase
 
-from app.errors import AlreadyExists, Conflict, InvalidInput, NotFound
+from app.errors import AlreadyExists, Conflict, Forbidden, InvalidInput, NotFound
 from app.repository.django import DjangoMetricRepository, DjangoServerRepository, DjangoUserRepository
 from app.service import MetricService
+from django.contrib.auth import get_user_model
+from rest_framework_simplejwt.tokens import AccessToken
 
 
 class RepositoryTests(TestCase):
@@ -96,6 +98,10 @@ class HTTPErrorTests(APITestCase):
         "password": "test-password",
     }
 
+    def setUp(self):
+        user = DjangoUserRepository().create("http@example.test", "test-password")
+        self.client.force_authenticate(user=user)
+
     def test_validation_error_lists_the_field_and_request_id(self):
         response = self.client.post(self.path, {**self.valid_server, "name": ""}, format="json")
         self.assertEqual(response.status_code, 400)
@@ -146,3 +152,118 @@ class HTTPErrorTests(APITestCase):
         response = self.client.get("/api/v1/servers/abc/")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["error"]["code"], "VALIDATION_ERROR")
+
+
+class AuthHTTPTests(APITestCase):
+    register_path = "/api/v1/auth/register"
+    login_path = "/api/v1/auth/login"
+
+    def register_user(self, email):
+        return self.client.post(self.register_path, {"email": email, "password": "StrongPass123"}, format="json")
+
+    def login_user(self, email):
+        return self.client.post(self.login_path, {"email": email, "password": "StrongPass123"}, format="json")
+
+    def test_registration_returns_user_without_password(self):
+        response = self.register_user("student@example.test")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["role"], "user")
+        self.assertNotIn("password", response.data)
+        self.assertNotIn("password_hash", response.data)
+
+    def test_duplicate_email_returns_conflict(self):
+        self.register_user("student@example.test")
+        response = self.register_user("STUDENT@example.test")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["error"]["code"], "CONFLICT")
+
+    def test_login_returns_signed_token_with_user_and_role(self):
+        registered = self.register_user("student@example.test")
+        response = self.login_user("student@example.test")
+        self.assertEqual(response.status_code, 200)
+        token = AccessToken(response.data["accessToken"])
+        self.assertEqual(token["role"], "user")
+        self.assertEqual(token["userId"], str(registered.data["id"]))
+        self.assertEqual(response.data["expiresIn"], 3600)
+
+    def test_bad_login_uses_one_generic_message(self):
+        self.register_user("student@example.test")
+        bad_password = self.client.post(self.login_path, {"email": "student@example.test", "password": "WrongPass123"}, format="json")
+        unknown_email = self.client.post(self.login_path, {"email": "missing@example.test", "password": "WrongPass123"}, format="json")
+        self.assertEqual(bad_password.status_code, 401)
+        self.assertEqual(bad_password.data["error"]["message"], "invalid email or password")
+        self.assertEqual(bad_password.data["error"]["message"], unknown_email.data["error"]["message"])
+
+    def test_protected_server_requires_token(self):
+        response = self.client.get("/api/v1/servers/")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.data["error"]["code"], "UNAUTHORIZED")
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer invalid.token")
+        invalid = self.client.get("/api/v1/servers/")
+        self.assertEqual(invalid.status_code, 401)
+        self.assertEqual(invalid.data["error"]["code"], "UNAUTHORIZED")
+
+    def test_user_cannot_open_admin_endpoint(self):
+        self.register_user("student@example.test")
+        token = self.login_user("student@example.test").data["accessToken"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        response = self.client.get("/api/v1/admin/users/")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.data["error"]["code"], "FORBIDDEN")
+
+    def test_user_cannot_read_another_users_server(self):
+        self.register_user("owner@example.test")
+        owner_token = self.login_user("owner@example.test").data["accessToken"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {owner_token}")
+        created = self.client.post("/api/v1/servers/", {
+            "name": "Owned server",
+            "host": "server.example.test",
+            "username": "student",
+            "auth_type": "password",
+            "password": "ssh-secret",
+        }, format="json")
+        server_id = created.data["id"]
+        self.register_user("other@example.test")
+        other_token = self.login_user("other@example.test").data["accessToken"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {other_token}")
+        response = self.client.get(f"/api/v1/servers/{server_id}/")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.data["error"]["code"], "FORBIDDEN")
+
+    def test_admin_can_open_admin_endpoint_and_other_users_server(self):
+        self.register_user("owner@example.test")
+        owner_token = self.login_user("owner@example.test").data["accessToken"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {owner_token}")
+        created = self.client.post("/api/v1/servers/", {
+            "name": "Owned server",
+            "host": "server.example.test",
+            "username": "student",
+            "auth_type": "password",
+            "password": "ssh-secret",
+        }, format="json")
+        server_id = created.data["id"]
+        User = get_user_model()
+        admin = User.objects.create_user(username="admin@example.test", email="admin@example.test", password="StrongPass123", is_staff=True)
+        admin_token = self.login_user("admin@example.test").data["accessToken"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {admin_token}")
+        self.assertEqual(self.client.get("/api/v1/admin/users/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/v1/servers/{server_id}/").status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/servers/").data[0]["id"], server_id)
+
+    def test_admin_can_read_another_users_metrics(self):
+        self.register_user("owner@example.test")
+        owner_token = self.login_user("owner@example.test").data["accessToken"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {owner_token}")
+        created = self.client.post("/api/v1/servers/", {
+            "name": "Owned server",
+            "host": "server.example.test",
+            "username": "student",
+            "auth_type": "password",
+            "password": "ssh-secret",
+        }, format="json")
+        server_id = created.data["id"]
+        admin = get_user_model().objects.create_user(username="admin@example.test", email="admin@example.test", password="StrongPass123", is_staff=True)
+        admin_token = self.login_user(admin.email).data["accessToken"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {admin_token}")
+        response = self.client.get(f"/api/v1/servers/{server_id}/metrics/")
+        self.assertEqual(response.status_code, 200)

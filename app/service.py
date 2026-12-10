@@ -1,6 +1,6 @@
 from time import monotonic
 
-from app.errors import Conflict, InvalidInput
+from app.errors import Conflict, Forbidden, InvalidInput
 
 started_at = monotonic()
 
@@ -27,12 +27,16 @@ class ServerService:
         return self.servers.create(owner_id, **values)
 
     def get(self, server_id, owner_id=None):
-        return self.servers.get_by_id(server_id, owner_id)
+        server = self.servers.get_by_id(server_id)
+        if owner_id is not None and server.created_by_id != owner_id:
+            raise Forbidden("Сервер принадлежит другому пользователю")
+        return server
 
     def list(self, owner_id, limit, offset):
         return self.servers.list(owner_id, limit, offset)
 
     def update(self, server_id, owner_id, **values):
+        self.get(server_id, owner_id)
         self._validate(values)
         values["name"] = values["name"].strip()
         values["host"] = values["host"].strip()
@@ -40,6 +44,7 @@ class ServerService:
         return self.servers.update(server_id, owner_id, **values)
 
     def delete(self, server_id, owner_id):
+        self.get(server_id, owner_id)
         self.servers.delete(server_id, owner_id)
 
     @staticmethod
@@ -59,7 +64,9 @@ class MetricService:
         self.metrics = metrics
 
     def create(self, owner_id, server_id, **values):
-        server = self.servers.get_by_id(server_id, owner_id)
+        server = self.servers.get_by_id(server_id)
+        if owner_id is not None and server.created_by_id != owner_id:
+            raise Forbidden("Сервер принадлежит другому пользователю")
         if not server.is_active:
             raise Conflict("Мониторинг приостановленного сервера недоступен")
         for field in self.fields:
@@ -69,5 +76,7 @@ class MetricService:
         return self.metrics.create(server_id, **values)
 
     def list(self, owner_id, server_id, limit, offset):
-        self.servers.get_by_id(server_id, owner_id)
+        server = self.servers.get_by_id(server_id)
+        if owner_id is not None and server.created_by_id != owner_id:
+            raise Forbidden("Сервер принадлежит другому пользователю")
         return self.metrics.list(server_id, limit, offset)

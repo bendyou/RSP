@@ -16,3 +16,7 @@ class Conflict(DomainError):
 
 class InvalidInput(DomainError):
     code = "INVALID_INPUT"
+
+
+class Forbidden(DomainError):
+    code = "FORBIDDEN"

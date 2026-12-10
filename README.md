@@ -1,132 +1,99 @@
-# Лабораторная работа №3
+# CommandX
 
-**Тема:** создание каркаса приложения, слоистая архитектура и настройка окружения.
+Учебный REST API для регистрации серверов пользователя и просмотра их учебных показателей CPU, памяти и диска. Пользователь входит по email и паролю, получает JWT и управляет только своими серверами. Администратор может просматривать все серверы и список пользователей.
 
-Проект — CommandX, панель управления серверами по SSH. Используются Python и Django REST Framework. В работе сделаны структура проекта, загрузка `.env` и `GET /api/v1/health`.
+## Стек и устройство
 
-[Задание](https://drive.google.com/file/d/1ItS06gGjfcJxSDQE92Z3sed-lO74Onh0/view)
+Python 3.12, Django REST Framework, PostgreSQL 16, Docker Compose. Пароли пользователей хранятся в виде Argon2-хэша; доступ защищён JWT. Подробная структура таблиц описана в [ARCHITECTURE.md](ARCHITECTURE.md), API — в [openapi.yaml](openapi.yaml).
 
-## Структура
-
-```text
-main.py                запуск
-app/config.py          настройки
-app/controller.py      HTTP
-app/service.py         логика health-check
-app/repository/        будущая работа с БД
-```
+| Часть | Назначение |
+| --- | --- |
+| `app/controller.py` | HTTP-маршруты |
+| `app/serializers.py` | Проверка запросов и формирование ответов |
+| `app/service.py`, `app/auth_service.py` | Простые правила приложения |
+| `app/repository/` | Чтение и запись через Django ORM |
+| `app/middleware.py` | ID запроса и структурированный access log |
+| PostgreSQL | Пользователи, серверы и метрики |
 
 ## Запуск
 
+Нужны Docker и Docker Compose. Создайте локальный файл настроек:
+
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
 cp -n .env.example .env
 ```
 
-В `.env` задайте `DJANGO_SECRET_KEY`. Случайное значение можно получить командой:
+В `.env` задайте разные случайные значения для `DJANGO_SECRET_KEY` и `JWT_SECRET`. Сгенерировать значение можно командой:
 
 ```sh
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-Затем запустите приложение:
+Запустите приложение:
 
 ```sh
-python main.py
-```
-
-Проверка в другом терминале:
-
-```sh
-curl -i http://127.0.0.1:8000/api/v1/health
-```
-
-Ответ: HTTP 200, `Content-Type: application/json`.
-
-```json
-{"status":"pass","app_name":"CommandX","version":"1.0.0","environment":"development","uptime_seconds":0}
-```
-
-`uptime_seconds` — время работы в секундах. `.env` хранится локально и исключён из Git. Описание слоёв — в [ARCHITECTURE.md](ARCHITECTURE.md), описание эндпоинта — в [openapi.yaml](openapi.yaml).
-
-## Контрольные вопросы
-
-**1. Почему слой бизнес-логики (Service Layer) не должен знать о деталях HTTP-запросов (например, о структуре JSON-тела или заголовках)?**
-
-Чтобы бизнес-логика не зависела от способа вызова. Её можно использовать из HTTP, консоли или теста; разбор запроса выполняет контроллер.
-
-**2. В чем опасности хранения секретов (пароли к БД, API-ключи) непосредственно в исходном коде программы?**
-
-Секреты могут попасть в Git и стать доступны другим людям. Их нужно хранить в переменных окружения или локальном `.env`.
-
-**3. Зачем нужен файл .env.example, если сам файл .env находится в .gitignore?**
-
-Он показывает, какие настройки нужны для запуска, но не содержит настоящих секретов. Другой разработчик создаёт по нему свой `.env`.
-
-**4. Для чего в микросервисной и серверной архитектуре используется эндпоинт Health Check (/health)?**
-
-Он позволяет проверить, что сервис запущен и отвечает. Его могут опрашивать системы мониторинга, балансировщики и оркестраторы.
-
-**5. Что такое инверсия зависимостей (Dependency Inversion) и как она помогает связывать между собой слой API, слой сервисов и слой репозиториев?**
-
-Это принцип, по которому бизнес-логика зависит от интерфейсов, а не от конкретных реализаций. API вызывает сервис, а сервис работает с интерфейсом репозитория; реализацию репозитория передают снаружи, поэтому её можно заменить без изменения бизнес-логики.
-
-
-## ЛР4 — Docker
-
-Собрать образ из корня проекта:
-
-```sh
-docker build -t commandx:lab4 .
-```
-
-Запустить приложение и передать секрет через окружение:
-
-```sh
-docker run --rm --name commandx -p 8000:8000 \
-  -e DJANGO_SECRET_KEY=local-lab-key \
-  -e HTTP_HOST=0.0.0.0 -e HTTP_PORT=8000 commandx:lab4
-```
-
-В другом терминале проверить `http://localhost:8000/api/v1/health`. Остановить контейнер — `Ctrl+C`.
-
-
-## ЛР5 — PostgreSQL и Docker Compose
-
-Создайте локальный `.env` по шаблону и задайте `DJANGO_SECRET_KEY` и `DB_PASSWORD`:
-
-```sh
-cp -n .env.example .env
 docker compose up --build -d
 ```
 
-Compose запускает PostgreSQL, применяет Django-миграции и поднимает API. Проверка: `curl -i http://localhost:8000/api/v1/health`. Данные PostgreSQL сохраняются в именованном томе `pgdata`. Остановить сервисы без удаления данных: `docker compose down`.
-
-
-## ЛР6 — репозитории
-
-Репозитории находятся в `app/repository/`: интерфейсы описаны отдельно от Django ORM реализаций. Все обращения к PostgreSQL идут через ORM с параметрами. Запуск проверок:
+Compose поднимет PostgreSQL, применит миграции и запустит API. Проверить готовность и логи:
 
 ```sh
-python main.py test
+curl -i http://localhost:8000/api/v1/health
+docker compose ps
+docker compose logs --tail=20 app
 ```
 
+Health-check вернёт HTTP 200 и `status: UP`, если доступно приложение и база данных. При недоступной базе он вернёт HTTP 503 и `status: DOWN`. Для полностью чистого старта можно удалить локальные данные командой `docker compose down -v`, затем снова выполнить `docker compose up --build -d`.
 
-## ЛР7 — сервисы и CRUD
+## Переменные окружения
 
-Серверы поддерживают `GET/POST /api/v1/servers/` и `GET/PUT/DELETE /api/v1/servers/{id}/`. Для снимков мониторинга доступны `GET/POST /api/v1/servers/{id}/metrics/`. Создание метрики проверяет владельца, активность сервера и диапазон значений 0–100. Контракт — в `openapi.yaml`.
+| Переменная | Назначение | Пример |
+| --- | --- | --- |
+| `APP_NAME`, `APP_VERSION`, `APP_ENV` | Имя, версия и среда | `CommandX`, `1.0.0`, `development` |
+| `HTTP_HOST`, `HTTP_PORT` | Адрес и порт локального запуска | `127.0.0.1`, `8000` |
+| `DJANGO_SECRET_KEY` | Секрет Django | случайная строка |
+| `JWT_SECRET` | Отдельный ключ подписи токенов | случайная строка |
+| `JWT_TTL` | Срок жизни access-токена в секундах | `3600` |
+| `DB_HOST`, `DB_PORT` | Адрес PostgreSQL | В Compose: `db`, `5432` |
+| `DB_HOST_PORT` | Порт PostgreSQL на компьютере | `5433` |
+| `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Доступ к PostgreSQL | значения из `.env` |
+| `DB_MAX_CONNS` | Максимум соединений пула | `10` |
+
+`.env` не добавляется в Git. Шаблон настроек находится в `.env.example`.
+
+## Безопасность (ЛР9)
+
+Без токена доступны только health-check, регистрация и вход. Остальные маршруты требуют Bearer JWT. Пользователь видит только свои серверы; учётная запись администратора (`is_staff`) может просматривать серверы и пользователей.
+
+## Проверка API
+
+Регистрация и вход:
 
 ```sh
-python main.py test
+curl -X POST http://localhost:8000/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"student@example.test","password":"StrongPass123"}'
+
+curl -X POST http://localhost:8000/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"student@example.test","password":"StrongPass123"}'
 ```
 
-
-## ЛР8 — валидация и ошибки
-
-DTO отклоняют неизвестные поля; некорректный JSON возвращает `MALFORMED_JSON`. Ошибки содержат `code`, `message`, `details`, `requestId` и UTC-время. Middleware добавляет `X-Request-ID` и пишет в access log только метод, путь, статус и время выполнения.
+Скопируйте `accessToken` из ответа входа и передайте его в защищённый запрос:
 
 ```sh
-python main.py test
+curl http://localhost:8000/api/v1/servers/ \
+  -H 'Authorization: Bearer <accessToken>'
 ```
+
+Создать администратора можно командой `docker compose run --rm app python main.py createsuperuser`.
+
+## Тесты
+
+После запуска Compose выполните все тесты одной командой:
+
+```sh
+docker compose run --rm app python main.py test
+```
+
+Тесты покрывают API-валидацию, авторизацию, владение ресурсами и правила сервисного слоя.

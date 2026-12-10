@@ -2,141 +2,447 @@ openapi: 3.0.3
 info:
   title: CommandX API
   version: 1.0.0
-  description: Ошибки API имеют единый формат. X-Request-ID позволяет найти запрос в журнале.
+  description: API учебной панели управления серверами и их показателями.
 servers:
-  - url: http://127.0.0.1:8000
+  - url: http://localhost:8000
+security:
+  - bearerAuth: []
 paths:
   /api/v1/health:
     get:
-      summary: Проверить API и базу данных
-      responses:
-        '200': {description: API и PostgreSQL доступны}
-        '503': {description: База данных недоступна}
-  /api/v1/servers/:
-    get:
-      summary: Получить список серверов
-      parameters:
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
-        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      summary: Проверить API и PostgreSQL
+      security: []
       responses:
         '200':
-          description: Список серверов
+          description: Приложение и база доступны
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: База данных недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /api/v1/auth/register:
+    post:
+      summary: Зарегистрировать пользователя
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/login:
+    post:
+      summary: Получить JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Access token выдан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/admin/users/:
+    get:
+      summary: Получить список пользователей (admin)
+      responses:
+        '200':
+          description: Список пользователей без паролей
           content:
             application/json:
               schema:
                 type: array
-                items: {$ref: '#/components/schemas/Server'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '500': {$ref: '#/components/responses/InternalError'}
+                items:
+                  $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/servers/:
+    get:
+      summary: Получить свои серверы
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Список доступных серверов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Server'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       summary: Создать сервер
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ServerWrite'}
+            schema:
+              $ref: '#/components/schemas/ServerWrite'
       responses:
         '201':
           description: Сервер создан
           headers:
-            Location: {schema: {type: string}}
+            Location:
+              schema:
+                type: string
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Server'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '500': {$ref: '#/components/responses/InternalError'}
+              schema:
+                $ref: '#/components/schemas/Server'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/servers/{server_id}/:
     parameters:
-      - {name: server_id, in: path, required: true, schema: {type: integer, minimum: 1}}
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
     get:
-      summary: Прочитать сервер
+      summary: Получить карточку своего сервера
       responses:
-        '200': {description: Сервер}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '500': {$ref: '#/components/responses/InternalError'}
+        '200':
+          description: Сервер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Server'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
     put:
-      summary: Полностью изменить сервер
+      summary: Изменить свой сервер
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/ServerWrite'}
+            schema:
+              $ref: '#/components/schemas/ServerWrite'
       responses:
-        '200': {description: Сервер изменён}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '500': {$ref: '#/components/responses/InternalError'}
+        '200':
+          description: Сервер изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Server'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
     delete:
-      summary: Удалить сервер
+      summary: Удалить свой сервер
       responses:
-        '204': {description: Сервер удалён}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '500': {$ref: '#/components/responses/InternalError'}
+        '204':
+          description: Сервер удалён
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/servers/{server_id}/metrics/:
     parameters:
-      - {name: server_id, in: path, required: true, schema: {type: integer, minimum: 1}}
+      - name: server_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
     get:
-      summary: Получить снимки мониторинга
+      summary: Получить метрики своего сервера
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
-        '200': {description: Список снимков}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '500': {$ref: '#/components/responses/InternalError'}
+        '200':
+          description: Список метрик
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Metric'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
-      summary: Добавить учебный снимок мониторинга
+      summary: Добавить показатели сервера
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/MetricWrite'}
+            schema:
+              $ref: '#/components/schemas/MetricWrite'
       responses:
-        '201': {description: Снимок создан}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '500': {$ref: '#/components/responses/InternalError'}
+        '201':
+          description: Метрика создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Metric'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
   schemas:
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN]
+        db:
+          type: string
+          enum: [UP, DOWN]
+        app_name:
+          type: string
+        version:
+          type: string
+        environment:
+          type: string
+        uptime_seconds:
+          type: integer
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          writeOnly: true
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          maxLength: 128
+          writeOnly: true
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [user, admin]
+        createdAt:
+          type: string
+          format: date-time
+    Token:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+          description: В подписанном JWT есть claims userId и role.
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresIn:
+          type: integer
+          description: Срок жизни токена в секундах.
     ServerWrite:
       type: object
       required: [name, host, username]
-      anyOf:
-        - {required: [password], properties: {auth_type: {type: string, enum: [password]}, password: {type: string, minLength: 1}}}
-        - {required: [auth_type, private_key], properties: {auth_type: {type: string, enum: [private_key]}, private_key: {type: string, minLength: 1}}}
       properties:
-        name: {type: string, maxLength: 120}
-        host: {type: string, maxLength: 255}
-        port: {type: integer, minimum: 1, maximum: 65535, default: 22}
-        username: {type: string, maxLength: 120}
-        auth_type: {type: string, enum: [password, private_key], default: password}
-        password: {type: string, writeOnly: true}
-        private_key: {type: string, writeOnly: true}
-        passphrase: {type: string, writeOnly: true}
-        is_active: {type: boolean, default: true}
+        name:
+          type: string
+          maxLength: 120
+        host:
+          type: string
+          maxLength: 255
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          default: 22
+        username:
+          type: string
+          maxLength: 120
+        auth_type:
+          type: string
+          enum: [password, private_key]
+          default: password
+        password:
+          type: string
+          writeOnly: true
+        private_key:
+          type: string
+          writeOnly: true
+        passphrase:
+          type: string
+          writeOnly: true
+        is_active:
+          type: boolean
+          default: true
+      description: Для password нужен password; для private_key нужен private_key.
     Server:
       type: object
       properties:
-        id: {type: integer}
-        name: {type: string}
-        host: {type: string}
-        port: {type: integer}
-        username: {type: string}
-        auth_type: {type: string, enum: [password, private_key]}
-        is_active: {type: boolean}
-        created_at: {type: string, format: date-time}
-        updated_at: {type: string, format: date-time}
-        created_by: {type: integer, nullable: true}
+        id:
+          type: integer
+        name:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        username:
+          type: string
+        auth_type:
+          type: string
+          enum: [password, private_key]
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        created_by:
+          type: integer
+          nullable: true
     MetricWrite:
       type: object
       required: [cpu_percent, memory_percent, disk_percent]
       properties:
-        cpu_percent: {type: number, minimum: 0, maximum: 100}
-        memory_percent: {type: number, minimum: 0, maximum: 100}
-        disk_percent: {type: number, minimum: 0, maximum: 100}
+        cpu_percent:
+          type: number
+          minimum: 0
+          maximum: 100
+        memory_percent:
+          type: number
+          minimum: 0
+          maximum: 100
+        disk_percent:
+          type: number
+          minimum: 0
+          maximum: 100
+    Metric:
+      allOf:
+        - $ref: '#/components/schemas/MetricWrite'
+        - type: object
+          properties:
+            id:
+              type: integer
+            server_id:
+              type: integer
+            created_at:
+              type: string
+              format: date-time
     Error:
       type: object
       required: [error]
@@ -145,44 +451,59 @@ components:
           type: object
           required: [code, message, details, requestId, timestamp]
           properties:
-            code: {type: string}
-            message: {type: string}
+            code:
+              type: string
+              enum: [VALIDATION_ERROR, MALFORMED_JSON, INVALID_INPUT, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, INTERNAL_ERROR]
+            message:
+              type: string
             details:
               type: array
               items:
                 type: object
-                required: [field, issue]
                 properties:
-                  field: {type: string}
-                  issue: {type: string}
-            requestId: {type: string}
-            timestamp: {type: string, format: date-time}
+                  field:
+                    type: string
+                  issue:
+                    type: string
+            requestId:
+              type: string
+            timestamp:
+              type: string
+              format: date-time
   responses:
     BadRequest:
-      description: Ошибка валидации или некорректный JSON
-      headers:
-        X-Request-ID: {schema: {type: string}}
+      description: Ошибка запроса или проверки полей
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Error'}
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Нужен действительный JWT или неверны данные входа
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Недостаточно прав или ресурс принадлежит другому пользователю
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     NotFound:
       description: Ресурс не найден
-      headers:
-        X-Request-ID: {schema: {type: string}}
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Error'}
+          schema:
+            $ref: '#/components/schemas/Error'
     Conflict:
-      description: Конфликт данных
-      headers:
-        X-Request-ID: {schema: {type: string}}
+      description: Запись уже существует или операция конфликтует с состоянием
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Error'}
+          schema:
+            $ref: '#/components/schemas/Error'
     InternalError:
-      description: Внутренняя ошибка
-      headers:
-        X-Request-ID: {schema: {type: string}}
+      description: Внутренняя ошибка сервера
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Error'}
+          schema:
+            $ref: '#/components/schemas/Error'

@@ -4,7 +4,7 @@ from rest_framework.exceptions import APIException, NotFound as DRFNotFound, Par
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
-from app.errors import AlreadyExists, Conflict, DomainError, InvalidInput, NotFound
+from app.errors import AlreadyExists, Conflict, DomainError, Forbidden, InvalidInput, NotFound
 
 logger = logging.getLogger("commandx.errors")
 
@@ -38,7 +38,9 @@ def exception_handler(exc, context):
     request = context.get("request")
     request_id = getattr(request, "request_id", "")
     if isinstance(exc, DomainError):
-        if isinstance(exc, NotFound):
+        if isinstance(exc, Forbidden):
+            status, code = 403, "FORBIDDEN"
+        elif isinstance(exc, NotFound):
             status, code = 404, "NOT_FOUND"
         elif isinstance(exc, AlreadyExists):
             status, code = 409, "CONFLICT"
