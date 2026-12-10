@@ -17,11 +17,42 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     raise ValueError("Укажите DJANGO_SECRET_KEY в .env")
 
+DB_HOST = os.getenv("DB_HOST", "")
+DB_MAX_CONNS = int(os.getenv("DB_MAX_CONNS", "10"))
+if DB_MAX_CONNS < 1:
+    raise ValueError("DB_MAX_CONNS должен быть больше нуля")
+
+if DB_HOST:
+    required = ("DB_USER", "DB_PASSWORD", "DB_NAME")
+    missing = [name for name in required if not os.getenv(name)]
+    if missing:
+        raise ValueError(f"Не заданы обязательные переменные: {', '.join(missing)}")
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ["DB_NAME"],
+            "USER": os.environ["DB_USER"],
+            "PASSWORD": os.environ["DB_PASSWORD"],
+            "HOST": DB_HOST,
+            "PORT": os.getenv("DB_PORT", "5432"),
+            "CONN_MAX_AGE": 0,
+            "OPTIONS": {"pool": {"min_size": 1, "max_size": DB_MAX_CONNS, "timeout": 10}},
+        }
+    }
+else:
+    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": Path(__file__).resolve().parent.parent / "db.sqlite3"}}
+
 DEBUG = APP_ENV == "development"
-ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
 ROOT_URLCONF = "app.controller"
-INSTALLED_APPS = ["rest_framework"]
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "rest_framework",
+    "app.apps.CommandXConfig",
+]
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+USE_TZ = True
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],

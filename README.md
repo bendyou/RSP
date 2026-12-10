@@ -91,3 +91,15 @@ docker run --rm --name commandx -p 8000:8000 \
 ```
 
 В другом терминале проверить `http://localhost:8000/api/v1/health`. Остановить контейнер — `Ctrl+C`.
+
+
+## ЛР5 — PostgreSQL и Docker Compose
+
+Создайте локальный `.env` по шаблону и задайте `DJANGO_SECRET_KEY` и `DB_PASSWORD`:
+
+```sh
+cp -n .env.example .env
+docker compose up --build -d
+```
+
+Compose запускает PostgreSQL, применяет Django-миграции и поднимает API. Проверка: `curl -i http://localhost:8000/api/v1/health`. Данные PostgreSQL сохраняются в именованном томе `pgdata`. Остановить сервисы без удаления данных: `docker compose down`.
