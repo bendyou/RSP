@@ -1,7 +1,11 @@
+from types import SimpleNamespace
+from unittest import TestCase as UnitTestCase
+
 from django.test import TestCase
 
-from app.errors import AlreadyExists, InvalidInput, NotFound
+from app.errors import AlreadyExists, Conflict, InvalidInput, NotFound
 from app.repository.django import DjangoMetricRepository, DjangoServerRepository, DjangoUserRepository
+from app.service import MetricService
 
 
 class RepositoryTests(TestCase):
@@ -43,3 +47,38 @@ class RepositoryTests(TestCase):
         metrics = DjangoMetricRepository()
         with self.assertRaises(InvalidInput):
             metrics.create(server.id, cpu_percent=101, memory_percent=50, disk_percent=50)
+
+
+class FakeServerRepository:
+    def __init__(self, active=True, exists=True):
+        self.server = SimpleNamespace(is_active=active) if exists else None
+
+    def get_by_id(self, server_id, owner_id=None):
+        if self.server is None:
+            raise NotFound("Запись не найдена")
+        return self.server
+
+
+class FakeMetricRepository:
+    def create(self, server_id, **values):
+        return {"server_id": server_id, **values}
+
+    def list(self, server_id, limit, offset):
+        return []
+
+
+class MetricServiceTests(UnitTestCase):
+    def test_metric_is_created_for_an_active_server(self):
+        service = MetricService(FakeServerRepository(), FakeMetricRepository())
+        result = service.create(None, 1, cpu_percent=20, memory_percent=40, disk_percent=60)
+        self.assertEqual(result["server_id"], 1)
+
+    def test_metric_value_above_100_is_rejected(self):
+        service = MetricService(FakeServerRepository(), FakeMetricRepository())
+        with self.assertRaises(InvalidInput):
+            service.create(None, 1, cpu_percent=101, memory_percent=40, disk_percent=60)
+
+    def test_metrics_are_rejected_for_a_paused_server(self):
+        service = MetricService(FakeServerRepository(active=False), FakeMetricRepository())
+        with self.assertRaises(Conflict):
+            service.create(None, 1, cpu_percent=20, memory_percent=40, disk_percent=60)

@@ -61,7 +61,7 @@ class DjangoUserRepository:
 
 
 class DjangoServerRepository:
-    fields = {"name", "host", "port", "username", "is_active"}
+    fields = {"name", "host", "port", "username", "auth_type", "password", "private_key", "passphrase", "is_active"}
 
     def create(self, owner_id, **values):
         try:

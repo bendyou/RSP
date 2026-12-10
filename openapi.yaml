@@ -1,35 +1,160 @@
 openapi: 3.0.3
 info:
-  title: CommandX — ЛР3
+  title: CommandX API
   version: 1.0.0
-  description: В этой работе реализован только health-check.
-externalDocs:
-  description: Полный контракт из ЛР2
-  url: https://github.com/bendyou/RSP/blob/lab2/openapi.yaml
+  description: API учебного проекта CommandX. Реализованы серверы и снимки мониторинга.
 servers:
   - url: http://127.0.0.1:8000
 paths:
   /api/v1/health:
     get:
-      summary: Проверка работы сервиса
+      summary: Проверить API и базу данных
       responses:
         '200':
-          description: Сервис работает
+          description: API и PostgreSQL доступны
+        '503':
+          description: База данных недоступна
+  /api/v1/servers/:
+    get:
+      summary: Получить список серверов
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Список серверов
           content:
             application/json:
               schema:
-                type: object
-                required: [status, app_name, version, environment, uptime_seconds]
-                properties:
-                  status:
-                    type: string
-                    enum: [pass]
-                  app_name:
-                    type: string
-                  version:
-                    type: string
-                  environment:
-                    type: string
-                  uptime_seconds:
-                    type: integer
-                    minimum: 0
+                type: array
+                items: {$ref: '#/components/schemas/Server'}
+    post:
+      summary: Создать сервер
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ServerWrite'}
+      responses:
+        '201':
+          description: Сервер создан
+          headers:
+            Location:
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Server'}
+  /api/v1/servers/{server_id}/:
+    parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+    get:
+      summary: Прочитать сервер
+      responses:
+        '200':
+          description: Сервер
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Server'}
+        '404': {description: Не найден}
+    put:
+      summary: Полностью изменить сервер
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ServerWrite'}
+      responses:
+        '200': {description: Сервер изменён}
+        '404': {description: Не найден}
+    delete:
+      summary: Удалить сервер
+      responses:
+        '204': {description: Сервер удалён}
+        '404': {description: Не найден}
+  /api/v1/servers/{server_id}/metrics/:
+    parameters:
+      - name: server_id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+    get:
+      summary: Получить снимки мониторинга
+      responses:
+        '200':
+          description: Список снимков
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Metric'}
+    post:
+      summary: Добавить учебный снимок мониторинга
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MetricWrite'}
+      responses:
+        '201': {description: Снимок создан}
+        '400': {description: Нарушено бизнес-правило}
+        '404': {description: Сервер не найден}
+        '409': {description: Сервер приостановлен}
+components:
+  schemas:
+    ServerWrite:
+      type: object
+      required: [name, host, username]
+      anyOf:
+        - properties:
+            auth_type: {type: string, enum: [password]}
+            password: {type: string, minLength: 1}
+          required: [password]
+        - properties:
+            auth_type: {type: string, enum: [private_key]}
+            private_key: {type: string, minLength: 1}
+          required: [auth_type, private_key]
+      properties:
+        name: {type: string, maxLength: 120}
+        host: {type: string, maxLength: 255}
+        port: {type: integer, minimum: 1, maximum: 65535, default: 22}
+        username: {type: string, maxLength: 120}
+        auth_type: {type: string, enum: [password, private_key], default: password}
+        password: {type: string, writeOnly: true}
+        private_key: {type: string, writeOnly: true}
+        passphrase: {type: string, writeOnly: true}
+        is_active: {type: boolean, default: true}
+    Server:
+      type: object
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        host: {type: string}
+        port: {type: integer}
+        username: {type: string}
+        auth_type: {type: string, enum: [password, private_key]}
+        is_active: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        created_by: {type: integer, nullable: true}
+    MetricWrite:
+      type: object
+      required: [cpu_percent, memory_percent, disk_percent]
+      properties:
+        cpu_percent: {type: number, minimum: 0, maximum: 100}
+        memory_percent: {type: number, minimum: 0, maximum: 100}
+        disk_percent: {type: number, minimum: 0, maximum: 100}
+    Metric:
+      allOf:
+        - $ref: '#/components/schemas/MetricWrite'
+        - type: object
+          properties:
+            id: {type: integer}
+            server_id: {type: integer}
+            created_at: {type: string, format: date-time}

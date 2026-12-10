@@ -112,3 +112,12 @@ Compose запускает PostgreSQL, применяет Django-миграци�
 ```sh
 python main.py test
 ```
+
+
+## ЛР7 — сервисы и CRUD
+
+Серверы поддерживают `GET/POST /api/v1/servers/` и `GET/PUT/DELETE /api/v1/servers/{id}/`. Для снимков мониторинга доступны `GET/POST /api/v1/servers/{id}/metrics/`. Создание метрики проверяет владельца, активность сервера и диапазон значений 0–100. Контракт — в `openapi.yaml`.
+
+```sh
+python main.py test
+```
