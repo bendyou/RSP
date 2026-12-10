@@ -103,3 +103,12 @@ docker compose up --build -d
 ```
 
 Compose запускает PostgreSQL, применяет Django-миграции и поднимает API. Проверка: `curl -i http://localhost:8000/api/v1/health`. Данные PostgreSQL сохраняются в именованном томе `pgdata`. Остановить сервисы без удаления данных: `docker compose down`.
+
+
+## ЛР6 — репозитории
+
+Репозитории находятся в `app/repository/`: интерфейсы описаны отдельно от Django ORM реализаций. Все обращения к PostgreSQL идут через ORM с параметрами. Запуск проверок:
+
+```sh
+python main.py test
+```
