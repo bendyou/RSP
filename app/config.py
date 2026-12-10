@@ -8,6 +8,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 APP_NAME = os.getenv("APP_NAME", "CommandX")
 APP_VERSION = os.getenv("APP_VERSION", "1.0.0")
 APP_ENV = os.getenv("APP_ENV", "development")
+HTTP_HOST = os.getenv("HTTP_HOST", "127.0.0.1")
 HTTP_PORT = int(os.getenv("HTTP_PORT", "8000"))
 if not 1 <= HTTP_PORT <= 65535:
     raise ValueError("HTTP_PORT должен быть от 1 до 65535")
