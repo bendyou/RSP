@@ -121,3 +121,12 @@ python main.py test
 ```sh
 python main.py test
 ```
+
+
+## ЛР8 — валидация и ошибки
+
+DTO отклоняют неизвестные поля; некорректный JSON возвращает `MALFORMED_JSON`. Ошибки содержат `code`, `message`, `details`, `requestId` и UTC-время. Middleware добавляет `X-Request-ID` и пишет в access log только метод, путь, статус и время выполнения.
+
+```sh
+python main.py test
+```

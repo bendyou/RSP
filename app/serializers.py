@@ -1,9 +1,19 @@
 from rest_framework import serializers
+from rest_framework.exceptions import ParseError
 
 from app.models import Server, ServerMetric
 
 
-class ServerWriteSerializer(serializers.Serializer):
+class StrictSerializer(serializers.Serializer):
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            unknown = sorted(set(data) - set(self.fields))
+            if unknown:
+                raise ParseError({"unknownFields": unknown})
+        return super().to_internal_value(data)
+
+
+class ServerWriteSerializer(StrictSerializer):
     name = serializers.CharField(max_length=120)
     host = serializers.CharField(max_length=255)
     port = serializers.IntegerField(min_value=1, max_value=65535, default=22)
@@ -34,7 +44,7 @@ class ServerResponseSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class MetricWriteSerializer(serializers.Serializer):
+class MetricWriteSerializer(StrictSerializer):
     cpu_percent = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100)
     memory_percent = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100)
     disk_percent = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100)
@@ -47,6 +57,10 @@ class MetricResponseSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class ServerListQuerySerializer(serializers.Serializer):
+class ServerListQuerySerializer(StrictSerializer):
     limit = serializers.IntegerField(min_value=1, max_value=100, default=20)
     offset = serializers.IntegerField(min_value=0, default=0)
+
+
+class ServerIDSerializer(StrictSerializer):
+    id = serializers.IntegerField(min_value=1)

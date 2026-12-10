@@ -1,11 +1,13 @@
 from django.conf import settings
 from django.db import DatabaseError, connections
+from django.http import JsonResponse
 from django.urls import path
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from app.repository.django import DjangoMetricRepository, DjangoServerRepository
-from app.serializers import MetricResponseSerializer, MetricWriteSerializer, ServerListQuerySerializer, ServerResponseSerializer, ServerWriteSerializer
+from app.exceptions import error_body
+from app.serializers import MetricResponseSerializer, MetricWriteSerializer, ServerIDSerializer, ServerListQuerySerializer, ServerResponseSerializer, ServerWriteSerializer
 from app.service import MetricService, ServerService, get_health
 
 servers = ServerService(DjangoServerRepository())
@@ -46,6 +48,9 @@ def server_collection(request):
 
 @api_view(["GET", "PUT", "DELETE"])
 def server_detail(request, server_id):
+    id_data = ServerIDSerializer(data={"id": server_id})
+    id_data.is_valid(raise_exception=True)
+    server_id = id_data.validated_data["id"]
     current_owner = owner_id(request)
     if request.method == "GET":
         return Response(ServerResponseSerializer(servers.get(server_id, current_owner)).data)
@@ -61,6 +66,9 @@ def server_detail(request, server_id):
 
 @api_view(["GET", "POST"])
 def server_metrics(request, server_id):
+    id_data = ServerIDSerializer(data={"id": server_id})
+    id_data.is_valid(raise_exception=True)
+    server_id = id_data.validated_data["id"]
     query = ServerListQuerySerializer(data=request.query_params)
     query.is_valid(raise_exception=True)
     if request.method == "GET":
@@ -75,6 +83,14 @@ def server_metrics(request, server_id):
 urlpatterns = [
     path("api/v1/health", health),
     path("api/v1/servers/", server_collection),
-    path("api/v1/servers/<int:server_id>/", server_detail),
-    path("api/v1/servers/<int:server_id>/metrics/", server_metrics),
+    path("api/v1/servers/<str:server_id>/", server_detail),
+    path("api/v1/servers/<str:server_id>/metrics/", server_metrics),
 ]
+
+
+
+def not_found(request, exception):
+    return JsonResponse(error_body("NOT_FOUND", "Ресурс не найден", [], getattr(request, "request_id", "")), status=404)
+
+
+handler404 = not_found
